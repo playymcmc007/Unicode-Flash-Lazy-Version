@@ -6,7 +6,7 @@ import os #用于定位文件
 import sys #用于确保软件关闭（多加一层保险）和打包ogg文件
 from unicodedata2 import name #用于显示字符名称，内置库unicodedata最新版本随python一起更新，得用第三方库，名字没有高亮属于正常现象，无视即可
 from unicode_charnames import charname #用于显示字符名称，备用防止报错，unicodedata2没有对特殊字符做处理，遇到就报错
-from unidata_blocks import get_blocks,get_block_by_chr #用于显示区块名称和获取各区块范围，国人做的库，里面还有中文支持
+from unidata_blocks import BLOCKS,get_block_by_chr #用于显示区块名称和获取各区块范围，国人做的库（18.0.0 起区块名只有英文原文）
 import re #用于解析正则表达式
 from fontTools.ttLib import TTFont #用于输出字体内支持的文字
 from easyfont import getfont  #用于使用NotoSansSC字体
@@ -53,10 +53,9 @@ icon = EmbeddedIcon(unicode_icon_base64)# 创建全局图标对象
 def get_all_blocks():
     blocks = []
     try:
-        all_blocks = get_blocks() #获取Unicode区块信息，unidata_blocks立大功
+        all_blocks = BLOCKS #获取Unicode区块信息，unidata_blocks立大功
         for block in all_blocks:
-            zh_name = block.name_localized('zh')
-            display_name = zh_name if zh_name else block.name
+            display_name = block.name
             start_hex = f"{block.code_start:04X}"
             end_hex = f"{block.code_end:04X}"
             display_text = f"{display_name} ({start_hex}-{end_hex})"
@@ -745,7 +744,7 @@ def _offline_char_info(char): #返回 (字符名, 区块中文名)，未定义�
     if _OFFLINE_PATTERN_RESERVED.match(char_name) or _OFFLINE_PATTERN_NONCHAR.match(char_name):
         return None
     try:
-        block_name = get_block_by_chr(char).name_localized("zh")
+        block_name = get_block_by_chr(char).name
     except Exception:
         return None
     return char_name, block_name
@@ -1208,7 +1207,7 @@ def playing1():#单字体模式
                 continue  # 检测到字符名字为库内未定义或不是符号的格式则跳过
             try:
                 text3 = get_block_by_chr(text)
-                print(text3.name_localized("zh")) #显示字符所在的区块中文译名
+                print(text3.name) #显示字符所在的区块名称
             except AttributeError:
                 continue #检测到未定义的区块跳过
         else:   
@@ -1252,7 +1251,7 @@ def playing1():#单字体模式
         if text2:
             info_items.append(font3.render(text2, True, (0, 0, 0)))
         if text3:
-            info_items.append(font4.render(text3.name_localized("zh"), True, (0, 0, 0)))
+            info_items.append(font4.render(text3.name, True, (0, 0, 0)))
         y = height - margin_bottom
         for surf in reversed(info_items):
             rect = surf.get_rect()
@@ -1484,7 +1483,7 @@ def playing2():#多字体模式
                     continue  # 检测到字符名字为库内未定义或不是符号的格式则跳过
                 try:
                     text3 = get_block_by_chr(text)
-                    print(text3.name_localized("zh")) #显示字符所在的区块中文译名
+                    print(text3.name) #显示字符所在的区块名称
                 except AttributeError:
                     continue #检测到未定义的区块跳过
                 font = pygame.font.Font(font_path, font_size)
@@ -1525,7 +1524,7 @@ def playing2():#多字体模式
                 if text2:
                     info_items.append(font3.render(text2, True, (0, 0, 0)))
                 if text3:
-                    info_items.append(font4.render(text3.name_localized("zh"), True, (0, 0, 0)))
+                    info_items.append(font4.render(text3.name, True, (0, 0, 0)))
                 y = height - margin_bottom
                 for surf in reversed(info_items):
                     rect = surf.get_rect()
