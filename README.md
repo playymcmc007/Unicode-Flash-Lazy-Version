@@ -15,8 +15,9 @@ Unicode快闪，但是懒人版！<br/>
 - pygame————代码核心，用于生成快闪的界面；
 - [unicode_charnames](https://github.com/mlodewijck/unicode_charnames)、[unicodedata2](https://github.com/fonttools/unicodedata2)————用于显示这个字符在Unicode中的英文名称；
   - **由于unicode_charnames前置库只更新至16.0.0版本，不支持CJK扩展J区，因此改为使用unicodedata2进行显示，原unicode_charnames只作为替补显示特殊占位字符用；**
-- [unidata_blocks](https://github.com/TakWolf/unidata-blocks)————用于显示字符所在区块，由国人制作，~~自带中文（赞）~~；
+- [unidata_blocks](https://github.com/TakWolf/unidata-blocks)————用于显示字符所在区块，由国人制作；
   - 目前为最新版本；<br/>
+- [unicode-block-translations](https://github.com/TakWolf/unicode-block-translations)————用于显示本地化中文名，原unidata_blocks功能拆分；
 - [easyfonts](https://github.com/xx025/easyfont)————用于替换原simhei字体文件，改为第三方库内置NotoSansSC字体；
 - [portable_ffmpeg](https://github.com/mrkbac/portable-ffmpeg)————用于一体化下载FFmpeg并执行相关代码；
   - **注意，需要连得上Github，首次运行py文件会从Github仓库下载ffmpeg到第三方库目录中以进行调用；**
@@ -37,12 +38,12 @@ Unicode快闪，但是懒人版！<br/>
 ## 关于打包成exe
 
 * 请使用最新版本的pyinstaller打包，否则在打包numpy后会导致exe文件报错
-* 请手动把unicode_charnames、unicodedata2、unidata_blocks、easyfonts打包到exe里。
+* 请确认unicode_charnames、unicodedata2、unidata_blocks、easyfont、unicode_block_translations等第三方库已打包到exe中。直接导入的模块通常会被自动收集，其他模块可加入hiddenimports。
 * 除了直接打包第三方库以外，还需要把以下文件打包才可以正常运行
 
 1. unicode_charnames库里的DerivedName.txt
-2. unidata_blocks库里的unidata文件夹
-3. easyfont库里的fonts
+2. unicode_block_translations库里的translations文件夹
+3. easyfont库里的fonts文件夹
 4. 音乐（这个就不用多说了吧）
 5. portable_ffmpeg库里的binaries子目录文件夹（理论上可以不包，但是会每次生成视频都会下载一遍ffmpeg到缓存里，生成结束就销毁）
 
