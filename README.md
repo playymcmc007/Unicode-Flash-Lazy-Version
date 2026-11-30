@@ -13,6 +13,7 @@ Unicode快闪，但是懒人版！<br/>
 - tkinker————内置库，用于显示UI；
 - fonttools————用于一键生成字符；
 - pygame————代码核心，用于生成快闪的界面；
+- Pillow————用于离线渲染视频
 - [unicode_charnames](https://github.com/mlodewijck/unicode_charnames)、[unicodedata2](https://github.com/fonttools/unicodedata2)————用于显示这个字符在Unicode中的英文名称；
   - **由于unicode_charnames前置库只更新至16.0.0版本，不支持CJK扩展J区，因此改为使用unicodedata2进行显示，原unicode_charnames只作为替补显示特殊占位字符用；**
 - [unidata_blocks](https://github.com/TakWolf/unidata-blocks)————用于显示字符所在区块，由国人制作；
@@ -25,7 +26,7 @@ Unicode快闪，但是懒人版！<br/>
   - **numpy对旧版本的pyinstaller兼容性较差，如需打包成exe请使用最新的pyinstaller版本 ，避免出现打包报错的情况！**
 - [tkinterdnd2](https://github.com/Eliav2/tkinterdnd2)————用于tkinter的拖拽功能；
   
-  其中pygame、unicode_charnames、unicodedata2、unidata_blocks、easyfonts、portable_ffmpeg、numpy、tkinterdnd2需要使用pip安装第三方库。
+  其中pygame、unicodedata2、unicode_charnames、unidata_blocks、unicode_block_translations、easyfont、portable_ffmpeg、numpy、opencv-python（导入名为 cv2）、tkinterdnd2、fonttools、pillow（导入名为 PIL）第三方库需要使用pip安装。
 
 ## 上传音乐版本须知：
 
