@@ -14,16 +14,19 @@ import base64 #用于图标base64解码
 from tempfile import NamedTemporaryFile #用于清除图标缓存
 from io import BytesIO #用于提前为pygame加载图标
 from time import sleep,time #用于重试冷却计时,快闪结束保存视频倒计时
-from subprocess import run,CalledProcessError #用于合并失败报错
+import gc #离线渲染时暂停自动垃圾回收，避免周期性卡顿
+from subprocess import run,CalledProcessError,Popen,PIPE #用于合并失败报错，离线渲染用管道直接编码
 from cv2 import VideoWriter_fourcc,VideoWriter #用于视频编码，输出
-from numpy import frombuffer,uint8 #用于数组变化进行二次处理
+from numpy import frombuffer,uint8,asarray #用于数组变化进行二次处理
+from PIL import Image,ImageDraw,ImageFont,features as pil_features #用于离线渲染，不启动pygame直接生成视频
 from portable_ffmpeg import get_ffmpeg #用于给视频添加快闪BGM
 from tkinterdnd2 import DND_FILES, TkinterDnD #用于快捷拖拽文件
 
-#pygame、unicodedata2、unicode_charnames、unidata_blocks、easyfont、portable_ffmpeg、numpy、tkinterdnd2需要用pip第三方安装
+#pygame、unicodedata2、unicode_charnames、unidata_blocks、easyfont、portable_ffmpeg、numpy、cv2、tkinterdnd2需要用pip第三方安装
 #本程序需要python3.10及以上才可以兼容（3.10以下安装库会失败）
 unicode_icon_base64="""AAABAAIAEBAAAAEAIABoBAAAJgAAACAgAAABACAAqBAAAI4EAAAoAAAAEAAAACAAAAABACAAAAAAAAAEAAATCwAAEwsAAAAAAAAAAAAA/1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1ZW//9XV///Vlb//1ZW//9XV///Vlb//1VV//9VVf//VVX//1VV//9XV///V1f//1VV//9VVf//VVX//1ZW//9UVP//Skr//05O//9PT///SUn//1FR//9WVv//VVX//1VV//9UVP//TEz//01N//9TU///VVX//1ZW//9TU///WVn//56e///Ozv//1NT//7Gx//9oaP//UFD//1dX//9UVP//WVn//7Ky//++vv//aGj//1FR//9WVv//UVH//8bG////////4+P//9TU////////6ur//2Zm//9UVP//TEz//5iY/////////f3//3d3//9OTv//Tk7//3R0////////x8f//1BQ//9JSf//h4f///////+pqf//R0f//2Fh///p6f///f3///j4//91df//T0///0tL//+Li////////5GR//9JSf//Vlb//1hY///9/f//xcX//0JC//+srP///////8DA///8/P//dnb//05O//9LS///jIz///////+Rkf//TEz//1VV//9bW////f3//8HB//9eXv///////8TE//+QkP///////3R0//9OTv//S0v//4yM////////kpL//0tL//9VVf//W1v///7+//+6uv//rKz///////9tbf//kpL///////90dP//Tk7//0tL//+MjP///////5GR//9LS///VVX//1xc///39///29v///j4///IyP//QkL//5WV///4+P//cnL//09P//9KSv//jIz///////+Rkf//S0v//1VV//9dXf//8fH////////4+P//cHD//05O//9cXP//b2///1ZW//9VVf//S0v//4uL////////kZH//0tL//9VVf//XV3//+/v////////sLD//05O//9LS///oKD///////9+fv//TU3//1NT//9hYf//fX3//2Ji//9TU///VVX//1ZW//93d///fHz//1xc//9VVf//Tk7//4OD///Ozv//bGz//1BQ//9VVf//U1P//05O//9TU///VVX//1VV//9VVf//T0///05O//9UVP//VVX//1ZW//9QUP//TU3//1FR//9WVv//VVX//1VV//9XV///Vlb//1VV//9VVf//VVX//1ZW//9XV///VVX//1VV//9VVf//Vlb//1ZW//9WVv//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoAAAAIAAAAEAAAAABACAAAAAAAAAQAAATCwAAEwsAAAAAAAAAAAAA/1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9iYv//iYn//5yc//+iov//lpb//3l5//9XV///VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//21t//+AgP//gID//4CA//9fX///VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9oaP//xMT///39/////////////////////////////+3t//+bm///Vlb//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9gYP//9PT//////////////////4qK//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//bGz///Dw//////////////////////////////////////////////////+/v///VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//66u////////////////////////ior//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV///U1P//////////////////4OD//6io//+Xl///ra3//+vr//////////////////+QkP//VVX//1VV//9VVf//VVX//1VV//9nZ///+vr///////////////////////+Kiv//VVX//1VV//9VVf//VVX//1VV//9VVf//dnb//////////////////8jI//9XV///VVX//1VV//9VVf//Xl7//97e/////////////+Li//9VVf//VVX//1VV//9VVf//VVX//7+//////////////////////////////4qK//9VVf//VVX//1VV//9VVf//VVX//1VV//+kpP/////////////7+///Y2P//1VV//9VVf//VVX//1VV//9VVf//g4P//////////////////2ho//9VVf//VVX//1VV//90dP///v7/////////////6Oj/////////////ior//1VV//9VVf//VVX//1VV//9VVf//VVX//7m5/////////////9ra//9VVf//VVX//1VV//9VVf//VVX//1VV//9ZWf///f3/////////////f3///1VV//9VVf//VVX//8/P/////////////9XV///Kyv////////////+Kiv//VVX//1VV//9VVf//VVX//1VV//9VVf//wMD/////////////ysr//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV///19f////////////+Kiv//VVX//1VV//+Cgv//////////////////f3///8rK/////////////4qK//9VVf//VVX//1VV//9VVf//VVX//1VV///AwP/////////////Kyv//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX///X1/////////////4qK//9VVf//Vlb//93d/////////////9DQ//9VVf//z8//////////////ior//1VV//9VVf//VVX//1VV//9VVf//VVX//8DA/////////////8rK//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//9fX/////////////ior//1VV//+Njf//////////////////d3f//1VV///V1f////////////+Kiv//VVX//1VV//9VVf//VVX//1VV//9VVf//wMD/////////////ysr//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV///19f////////////+Kiv//WFj//+bm/////////////8bG//9VVf//VVX//9XV/////////////4qK//9VVf//VVX//1VV//9VVf//VVX//1VV///AwP/////////////Kyv//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX///X1/////////////4qK//+Vlf/////////////8/P//bW3//1VV//9VVf//1dX/////////////ior//1VV//9VVf//VVX//1VV//9VVf//VVX//8DA/////////////8rK//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//9fX/////////////jo7//+jo/////////////7i4//9VVf//VVX//1VV///V1f////////////+Kiv//VVX//1VV//9VVf//VVX//1VV//9VVf//wMD/////////////ysr//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV///19f/////////////Nzf/////////////39///ZGT//1VV//9VVf//VVX//9PT/////////////4qK//9VVf//VVX//1VV//9VVf//VVX//1VV///AwP/////////////Kyv//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX///X1/////////////////////////////6io//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//8DA/////////////8rK//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//9fX////////////////////////u7v//XFz//1VV//9VVf//VVX//1VV//9WVv//eHj//2dn//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//wMD/////////////ysr//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV///19f///////////////////////5eX//9VVf//VVX//1VV//9VVf//VVX//8jI////////+/v//4WF//9VVf//VVX//1VV//9VVf//VVX//1VV///AwP/////////////Kyv//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX///X1///////////////////i4v//Vlb//1VV//9VVf//VVX//1VV//9dXf//////////////////wMD//1VV//9VVf//VVX//1VV//9VVf//VVX//3x8//+Vlf//lZX//4CA//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//jo7//5WV//+Vlf//lZX//3Jy//9VVf//VVX//1VV//9VVf//VVX//1VV///i4v////////////+bm///VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//2Nj//+goP//ior//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV//9VVf//VVX//1VV/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"""
 record_var = None
+offline_var = None #离线渲染（不启动pygame直接生成视频）
 filenamex = None
 def get_ogg_path():#打包ogg路径
     try:
@@ -486,12 +489,18 @@ def start():
     record_var = tk.BooleanVar(value=False)
     tkb_record_check = tk.Checkbutton(frame, text="启用录制", variable=record_var)
     tkb_record_check.grid(row=9, column=3, padx=(5,0), sticky="w")
+    global offline_var
+    offline_var = tk.BooleanVar(value=False)
+    tkb_offline_check = tk.Checkbutton(frame, text="离线渲染（不启动 pygame，直接生成视频）", variable=offline_var)
+    tkb_offline_check.grid(row=10, column=2, columnspan=4, pady=(10, 0))
+    tkb_offline_hint = tk.Label(frame, text="勾选后点击「开始」将跳过动画播放和实时录制，直接渲染并合成带 BGM 的 MP4 视频", fg="#666666")
+    tkb_offline_hint.grid(row=11, column=2, columnspan=4)
     tkb14 = tk.Button(frame, text="开始（单字体模式）", command=playing1)  
-    tkb14.grid(row=10, column=2)
+    tkb14.grid(row=12, column=2)
     tkb15 = tk.Button(frame, text="开始（多字体模式）", command=playing2)  
-    tkb15.grid(row=10, column=3)
+    tkb15.grid(row=12, column=3)
     tkb16 = tk.Button(frame, text="多字体选项", command=fonts)
-    tkb16.grid(row=10, column=4)
+    tkb16.grid(row=12, column=4)
     def on_drop_text(event):
         files = root.tk.splitlist(event.data)
         if not files:
@@ -553,7 +562,483 @@ def unicode_write():#覆盖系统
             messagebox.showerror("错误", "尚未选择文件！")   
     except ValueError:  
         messagebox.showerror("错误", "格式错误！")
+# ==================== 离线渲染：不启动 pygame，直接生成视频 ====================
+_OFFLINE_PATTERN_RESERVED = re.compile(r'<reserved-[0-9A-Fa-f]*>') #字符名库内“未定义”的格式
+_OFFLINE_PATTERN_NONCHAR = re.compile(r'<noncharacter-[0-9A-Fa-f]*>') #字符名库内“不是符号”的格式
+def _offline_print(*args): #控制台编码不支持某些字符时不影响渲染
+    try:
+        print(*args)
+    except Exception:
+        pass
+def _pil_layout_engine(): #有 RAQM 时优先使用（排版更接近 pygame），没有则退回基础排版
+    try:
+        if pil_features.check("raqm"):
+            return ImageFont.Layout.RAQM
+    except Exception:
+        pass
+    return ImageFont.Layout.BASIC
+def _load_pil_font(font_path, size): #加载 Pillow 字体，失败时退回 NotoSansSC
+    size = max(1, int(size))
+    engine = _pil_layout_engine()
+    if font_path:
+        try:
+            font_path = os.fspath(font_path) #easyfont 返回的是 Path，Pillow 需要字符串
+        except TypeError:
+            font_path = None
+    if font_path and os.path.exists(font_path):
+        try:
+            return ImageFont.truetype(font_path, size, layout_engine=engine)
+        except Exception as e:
+            _offline_print(f"离线渲染：加载字体失败（{font_path}）：{e}，改用默认字体")
+    return ImageFont.truetype(os.fspath(getfont()), size, layout_engine=engine)
+def _offline_settings(): #读取界面设置，颜色非法时返回 None
+    gtkb4 = tkb4.get().strip()
+    gtkb6 = tkb6.get().strip()
+    gtkb11 = tkb11.get().strip()
+    gtkb13 = tkb13.get().strip()
+    gtkbscreena = tkbscreena.get().strip()
+    gtkbscreenb = tkbscreenb.get().strip()
+    width, height = 800, 600
+    try:
+        if gtkbscreena:
+            width = int(gtkbscreena)
+        if gtkbscreenb:
+            height = int(gtkbscreenb)
+    except ValueError:
+        width, height = 800, 600
+    if width <= 0 or height <= 0:
+        width, height = 800, 600
+    hex_color = (gtkb4 if gtkb4 else "#FFFFFF").lstrip('#')
+    if len(hex_color) != 6:
+        messagebox.showerror("错误", "颜色代码必须是6个16进制字符")
+        return None
+    try:
+        r = int(hex_color[0:2], 16)
+        g = int(hex_color[2:4], 16)
+        b = int(hex_color[4:6], 16)
+    except ValueError:
+        messagebox.showerror("错误", "颜色代码必须是6个16进制字符")
+        return None
+    font_size = int(float(min(width / 2, height / 2)))
+    if gtkb6:
+        try:
+            value = int(float(gtkb6))
+            if value > 0:
+                font_size = value
+        except ValueError:
+            pass
+    program_fps = 1
+    try:
+        program_fps = int(gtkb11)
+        if program_fps <= 0:
+            program_fps = 1
+    except ValueError:
+        program_fps = 1
+    try:
+        countdown = int(gtkb13) if gtkb13 else -1
+    except ValueError:
+        countdown = -1
+    return {
+        'width': width,
+        'height': height,
+        'bg': (r, g, b),
+        'font_size': font_size,
+        'frames_per_update': max(1, int(60 / max(1, program_fps))),
+        'countdown': countdown,
+    }
+def _format_eta(seconds): #把剩余秒数格式化为 天/时/分/秒
+    try:
+        seconds = max(0, int(seconds))
+    except (TypeError, ValueError):
+        return "--"
+    days, rem = divmod(seconds, 86400)
+    hours, rem = divmod(rem, 3600)
+    minutes, secs = divmod(rem, 60)
+    if days > 0:
+        return f"{days}天 {hours:02d}:{minutes:02d}:{secs:02d}"
+    return f"{hours:02d}:{minutes:02d}:{secs:02d}"
+class OfflineRenderProgress: #离线渲染进度窗口（纯 tkinter，不使用 pygame）
+    def __init__(self, parent, title, total):
+        self.cancelled = False
+        self.save_requested = False
+        self.total = max(1, int(total))
+        self.samples = [] #(时间, 已渲染字符数)，用于计算最近速度
+        self.speed = 0.0
+        self.last_ui_time = 0.0
+        self.win = Toplevel(parent)
+        self.win.title(title)
+        self.win.resizable(False, False)
+        self.win.protocol("WM_DELETE_WINDOW", self.cancel)
+        frame = tk.Frame(self.win, padx=12, pady=10)
+        frame.pack(fill="both", expand=True)
+        tk.Label(frame, text="正在直接生成视频（不启动 pygame，不实时播放）…").pack(anchor="w")
+        self.bar = ttk.Progressbar(frame, length=380, maximum=100, mode="determinate")
+        self.bar.pack(fill="x", pady=(8, 6))
+        self.status = tk.Label(frame, text=f"0/{self.total}", anchor="w")
+        self.status.pack(fill="x")
+        self.speed_label = tk.Label(frame, text="速度：--    剩余：--", anchor="w", fg="#555555")
+        self.speed_label.pack(fill="x")
+        btn_frame = tk.Frame(frame)
+        btn_frame.pack(anchor="e", pady=(8, 0))
+        self.save_btn = tk.Button(btn_frame, text="保存并停止", width=10, command=self.save_and_stop)
+        self.save_btn.pack(side="left", padx=(0, 6))
+        self.cancel_btn = tk.Button(btn_frame, text="取消", width=8, command=self.cancel)
+        self.cancel_btn.pack(side="left")
+        self.win.update()
+    def start(self): #进入字符渲染阶段，重置速度采样
+        self.samples = []
+        self.speed = 0.0
+        self.last_ui_time = 0.0
+        self.speed_label.config(text="速度：计算中…    剩余：--")
+        self.win.update()
+    def save_and_stop(self): #停止继续渲染，保留已写入的视频
+        if self.cancelled or self.save_requested:
+            return
+        self.save_requested = True
+        self.save_btn.config(state="disabled")
+        self.cancel_btn.config(state="disabled")
+        self.set_status("正在保存已渲染部分…")
+    def cancel(self):
+        self.cancelled = True
+        self.set_status("正在取消…")
+    def update(self, index, detail=""):
+        if self.cancelled:
+            return
+        index = min(index, self.total)
+        now = time()
+        self.samples.append((now, index))
+        while len(self.samples) > 1 and now - self.samples[0][0] > 3.0: #只保留最近 3 秒，速度更贴近当前
+            self.samples.pop(0)
+        if len(self.samples) >= 2:
+            t0, i0 = self.samples[0]
+            dt = now - t0
+            if dt > 0:
+                self.speed = (index - i0) / dt
+        self.bar['value'] = index * 100.0 / self.total
+        text = f"{index}/{self.total}"
+        if detail:
+            text += f"  {detail}"
+        self.status.config(text=text)
+        if now - self.last_ui_time >= 0.2: #速度文本每 0.2 秒刷新一次，避免频繁重绘
+            speed_text = f"{self.speed:.1f}" if self.speed > 0 else "--"
+            eta = _format_eta((self.total - index) / self.speed) if self.speed > 0 else "--"
+            self.speed_label.config(text=f"速度：{speed_text} 字符/秒    剩余：{eta}")
+            self.last_ui_time = now
+        self.win.update()
+    def set_status(self, text):
+        self.status.config(text=text)
+        self.speed_label.config(text="")
+        self.win.update()
+    def close(self):
+        try:
+            self.win.destroy()
+        except Exception:
+            pass
+def _offline_char_info(char): #返回 (字符名, 区块中文名)，未定义字符返回 None
+    try:
+        try:
+            char_name = name(char)
+        except ValueError:
+            char_name = charname(char)
+    except Exception:
+        return None
+    if _OFFLINE_PATTERN_RESERVED.match(char_name) or _OFFLINE_PATTERN_NONCHAR.match(char_name):
+        return None
+    try:
+        block_name = get_block_by_chr(char).name_localized("zh")
+    except Exception:
+        return None
+    return char_name, block_name
+def _offline_render(cases, total_chars, out_mp4, settings, title, info_x, spacing_factor): #离线渲染核心：Pillow 画帧 + ffmpeg 管道直接编码
+    width = settings['width']
+    height = settings['height']
+    bg = settings['bg']
+    font_size = settings['font_size']
+    frames_per_update = settings['frames_per_update']
+    countdown = settings['countdown']
+    input_fps = 60.0 / frames_per_update #每字符只写 1 帧，由 ffmpeg 的 fps 滤镜复制成 60fps
+    countdown_frames = max(1, int(round(input_fps))) #倒计时每个数字 1 秒
+    tail_frames = max(1, int(round(5 * input_fps))) #结尾空白 5 秒
+    default_font_path = getfont()
+    countdown_font = _load_pil_font(default_font_path, font_size)
+    info_font = _load_pil_font(default_font_path, max(1, int(width / 35)))
+    info_height = sum(info_font.getmetrics())
+    blank = Image.new("RGB", (width, height), bg)
+    progress = OfflineRenderProgress(root, title, total_chars)
+    ogg_path = get_ogg_path()
+    has_audio = os.path.exists(ogg_path)
+    delay = countdown + 1 if countdown >= 0 else 0
+    try:
+        ffmpeg_path, _ = get_ffmpeg()
+    except Exception as e:
+        progress.close()
+        messagebox.showerror("错误", f"获取 FFmpeg 失败：\n{e}")
+        return False
+    cmd = [
+        ffmpeg_path, "-hide_banner", "-loglevel", "error",
+        "-f", "rawvideo", "-pix_fmt", "bgr24",
+        "-s", f"{width}x{height}", "-r", f"{input_fps:.6f}", "-i", "-",
+    ]
+    if has_audio:
+        cmd += ["-stream_loop", "-1", "-i", ogg_path] #BGM 循环播放，直到视频结束
+    cmd += ["-vf", "fps=60", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-pix_fmt", "yuv420p"]
+    if has_audio:
+        cmd += ["-map", "0:v:0", "-map", "1:a:0"]
+        if delay > 0:
+            cmd += ["-af", f"adelay={delay * 1000}|{delay * 1000}"]
+        cmd += ["-c:a", "aac", "-shortest"]
+    cmd += ["-y", out_mp4]
+    err_log = out_mp4 + ".ffmpeg.log"
+    err_file = None
+    try:
+        err_file = open(err_log, "wb")
+        proc = Popen(cmd, stdin=PIPE, stderr=err_file, bufsize=10 ** 8)
+    except Exception as e:
+        if err_file is not None:
+            err_file.close()
+        try:
+            os.remove(err_log)
+        except OSError:
+            pass
+        progress.close()
+        messagebox.showerror("错误", f"无法启动 FFmpeg：\n{e}")
+        return False
+    root.withdraw()
+    gc_was_enabled = gc.isenabled()
+    gc_old_threshold = gc.get_threshold()
+    gc.disable() #渲染期间暂停自动 GC，避免每隔几十个字符卡一下
+    font_cache = {}
+    def get_char_font(path):
+        key = (path, font_size)
+        if key not in font_cache:
+            font_cache[key] = _load_pil_font(path, font_size)
+        return font_cache[key]
+    def write_image(image, times=1): #写一帧原始 BGR 数据，times 为重复次数
+        frame = asarray(image, dtype=uint8)[:, :, ::-1].copy()
+        data = frame.tobytes()
+        for _ in range(times):
+            proc.stdin.write(data)
+    cancelled = False
+    save_requested = False
+    render_error = None
+    try:
+        for number in range(countdown, -1, -1): #倒计时
+            if progress.cancelled:
+                cancelled = True
+                break
+            if progress.save_requested:
+                save_requested = True
+                break
+            image = blank.copy()
+            draw = ImageDraw.Draw(image)
+            draw.text((width // 2, height // 2), str(number), font=countdown_font, fill=(0, 0, 0), anchor="mm")
+            write_image(image, countdown_frames)
+            progress.update(0, f"倒计时 {number}")
+        if not cancelled:
+            progress.start() #开始字符阶段，重置速度/剩余时间
+            for char, font_path, display_name, index in cases: #逐字符渲染
+                if progress.cancelled:
+                    cancelled = True
+                    break
+                if progress.save_requested: #用户点了“保存并停止”，不再渲染后续字符
+                    save_requested = True
+                    break
+                info = _offline_char_info(char)
+                if info is None:
+                    continue
+                char_name, block_name = info
+                text_code = f"U+{ord(char):04X}"
+                if index % 100 == 0 or index == total_chars: #每 100 个字符打印一次，避免控制台输出拖慢进度
+                    _offline_print(f"{index}/{total_chars} {text_code} {char_name} {block_name}")
+                image = blank.copy()
+                draw = ImageDraw.Draw(image)
+                try:
+                    draw.text((width // 2, height // 2), char, font=get_char_font(font_path), fill=(0, 0, 0), anchor="mm")
+                except Exception as e:
+                    _offline_print(f"离线渲染：绘制 {text_code} 失败：{e}")
+                    continue
+                y_top = 10 #左上角：字体和十进制码位
+                for item in (f"字体: {display_name}", f"十进制: {ord(char)}"):
+                    draw.text((10, y_top), item, font=info_font, fill=(0, 0, 0), anchor="la")
+                    y_top += info_height + 2
+                draw.text((width - 10, 10), f"{index}/{total_chars}", font=info_font, fill=(0, 0, 0), anchor="ra") #右上角：总进度
+                info_items = [(text_code, info_font), (char_name, info_font), (block_name, info_font)] #左下角：码位、字符名、区块
+                spacing = int(info_height * spacing_factor)
+                y = height
+                for item, item_font in reversed(info_items):
+                    draw.text((info_x, y), item, font=item_font, fill=(0, 0, 0), anchor="ld")
+                    y -= info_height + spacing #按 pygame 的 rect.top 行距上移，避免文字重叠
+                write_image(image)
+                if index % 5 == 0 or index == total_chars: #每 5 个字符刷新一次进度，减少 Tk 事件开销
+                    progress.update(index, text_code)
+        if not cancelled and not save_requested: #正常完成才追加结尾 5 秒空白；保存时在当前字符处截断
+            write_image(blank, tail_frames)
+        if not cancelled:
+            if save_requested:
+                progress.set_status("正在保存已渲染部分…")
+            else:
+                progress.update(total_chars, "正在编码…")
+        try:
+            proc.stdin.close()
+        except Exception:
+            pass
+        #等待 FFmpeg 编码完成，期间保持进度窗口响应并支持取消
+        while proc.poll() is None:
+            if progress.cancelled:
+                cancelled = True
+                proc.terminate()
+                break
+            progress.win.update()
+            sleep(0.05)
+        if proc.poll() is None:
+            try:
+                proc.wait(timeout=10)
+            except Exception:
+                proc.kill()
+                proc.wait()
+    except BrokenPipeError:
+        render_error = "FFmpeg 进程提前退出（管道已断开）"
+    except Exception as e:
+        render_error = e
+    finally:
+        try:
+            proc.stdin.close()
+        except Exception:
+            pass
+        if proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=5)
+            except Exception:
+                proc.kill()
+                proc.wait()
+        if err_file is not None:
+            err_file.close()
+        progress.close()
+        if gc_was_enabled:
+            gc.enable()
+        gc.set_threshold(*gc_old_threshold)
+    if render_error is None and not cancelled and proc.returncode not in (0, None):
+        try:
+            with open(err_log, "r", encoding="utf-8", errors="replace") as f:
+                err_text = f.read().strip()
+        except OSError:
+            err_text = ""
+        render_error = f"FFmpeg 编码失败（返回码 {proc.returncode}）\n{err_text[-2000:]}"
+    try:
+        os.remove(err_log)
+    except OSError:
+        pass
+    if render_error is not None:
+        try:
+            os.remove(out_mp4)
+        except OSError:
+            pass
+        root.deiconify()
+        _offline_print(f"离线渲染失败：{render_error}")
+        messagebox.showerror("错误", f"离线渲染失败：\n{render_error}")
+        return False
+    if cancelled:
+        try:
+            os.remove(out_mp4)
+        except OSError:
+            pass
+        root.deiconify()
+        _offline_print("离线渲染已取消")
+        return False
+    if not os.path.exists(out_mp4):
+        root.deiconify()
+        messagebox.showerror("错误", "FFmpeg 未生成输出文件，请检查 FFmpeg 是否可用。")
+        return False
+    if save_requested:
+        _offline_print(f"已保存已渲染部分：{out_mp4}")
+        messagebox.showinfo("已保存", f"已停止渲染并保存已完成的部分：\n{out_mp4}")
+        return True
+    _offline_print(f"离线渲染完成，视频已保存为 {out_mp4}")
+    messagebox.showinfo("完成", f"离线渲染完成：\n{out_mp4}")
+    return True
+def offline_single(): #单字体模式：不启动 pygame，直接生成视频
+    out_mp4 = "unicode_flash_with_audio.mp4"
+    if not check_overwrite_files([out_mp4]):
+        return
+    gtkb2 = tkb2["text"]
+    try:
+        with open('Unicode生成.txt', 'r', encoding='utf-8') as file:
+            characters = list(file.read())
+    except FileNotFoundError:
+        messagebox.showerror("错误", "Unicode生成.txt 不存在！\n请先使用「生成字符」或「追加字符」按钮创建文件。")
+        return
+    if not characters:
+        messagebox.showerror("错误", "Unicode生成.txt 是空的，请先生成字符。")
+        return
+    settings = _offline_settings()
+    if settings is None:
+        return
+    font_path = None
+    font_display_name = "默认字体"
+    if gtkb2 != '选择文件' and gtkb2.strip():
+        if os.path.exists(gtkb2):
+            font_path = gtkb2
+            font_display_name = get_font_name(font_path)
+        else:
+            _offline_print(f"警告：字体文件不存在：{gtkb2}，将使用默认字体")
+    def cases():
+        for index, char in enumerate(characters, 1):
+            yield char, font_path, font_display_name, index
+    if _offline_render(cases(), len(characters), out_mp4, settings, "离线渲染（单字体模式）", 10, -0.3):
+        root.destroy()
+def offline_multi(): #多字体模式：不启动 pygame，直接生成视频
+    out_mp4 = "unicode_flash_multi_with_audio.mp4"
+    if not check_overwrite_files([out_mp4]):
+        return
+    text_files = [f for f in os.listdir('.') if f.endswith('.txt') and f.startswith('字符输出')]
+    if not text_files:
+        messagebox.showerror("错误", "没有找到字符文件！\n请先使用「生成字符文件」按钮创建文件。")
+        return
+    font_paths = []
+    characters = {}
+    font_names = {}
+    total_chars = 0
+    invalid_files = []
+    for text_file in text_files:
+        with open(text_file, 'r', encoding='utf-8') as file:
+            lines = file.readlines()
+        if len(lines) >= 2:
+            font_path = lines[0].strip()
+            if not os.path.exists(font_path):
+                invalid_files.append(f"{text_file} (字体文件不存在: {font_path})")
+                _offline_print(f"警告：字体文件不存在：{font_path}，已跳过")
+                continue
+            chars_str = lines[1].strip()
+            font_paths.append(font_path)
+            characters[font_path] = chars_str
+            font_names[font_path] = get_font_name(font_path)
+            total_chars += len(chars_str)
+        else:
+            invalid_files.append(text_file)
+            _offline_print(f"警告：文件 {text_file} 内容不完整，已跳过")
+    if not font_paths or total_chars <= 0:
+        messagebox.showerror("错误", "所有字体字符文件均无效或为空。\n请使用「多字体选项」重新生成字符文件。")
+        return
+    if invalid_files:
+        msg = f"以下 {len(invalid_files)} 个字符文件无效，已跳过：\n\n" + "\n".join(invalid_files)
+        msg += "\n\n请检查这些文件是否包含字体路径和字符序列。"
+        messagebox.showwarning("文件跳过", msg)
+    settings = _offline_settings()
+    if settings is None:
+        return
+    def cases():
+        index = 0
+        for font_path in font_paths:
+            for char in characters[font_path]:
+                index += 1
+                yield char, font_path, font_names[font_path], index
+    if _offline_render(cases(), total_chars, out_mp4, settings, "离线渲染（多字体模式）", 30, -0.1):
+        root.destroy()
 def playing1():#单字体模式
+    if offline_var is not None and offline_var.get(): #离线渲染优先：不启动 pygame，直接生成视频
+        offline_single()
+        return
     recording = record_var is not None and record_var.get()
     if recording:
         out_video_check = "unicode_flash.avi"
@@ -813,6 +1298,9 @@ def playing1():#单字体模式
     pygame.quit()
     sys.exit()
 def playing2():#多字体模式
+    if offline_var is not None and offline_var.get(): #离线渲染优先：不启动 pygame，直接生成视频
+        offline_multi()
+        return
     recording = record_var is not None and record_var.get()
     if recording:
         out_video_check = "unicode_flash_multi.avi"
