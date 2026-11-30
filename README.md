@@ -15,7 +15,7 @@ Unicode快闪，但是懒人版！<br/>
 - pygame————代码核心，用于生成快闪的界面；
 - [unicode_charnames](https://github.com/mlodewijck/unicode_charnames)、[unicodedata2](https://github.com/fonttools/unicodedata2)————用于显示这个字符在Unicode中的英文名称；
   - **由于unicode_charnames前置库只更新至16.0.0版本，不支持CJK扩展J区，因此改为使用unicodedata2进行显示，原unicode_charnames只作为替补显示特殊占位字符用；**
-- [unidata_blocks](https://github.com/TakWolf/unidata-blocks)————用于显示字符所在区块，由国人制作，自带中文（赞）；
+- [unidata_blocks](https://github.com/TakWolf/unidata-blocks)————用于显示字符所在区块，由国人制作，~~自带中文（赞）~~；
   - 目前为最新版本；<br/>
 - [easyfonts](https://github.com/xx025/easyfont)————用于替换原simhei字体文件，改为第三方库内置NotoSansSC字体；
 - [portable_ffmpeg](https://github.com/mrkbac/portable-ffmpeg)————用于一体化下载FFmpeg并执行相关代码；
@@ -69,6 +69,7 @@ Unicode快闪，但是懒人版！<br/>
 * [ ]  在程序内打开生成的文本文件，无需在外面点开文件
 * [x]  优化左下角信息显示的行间距
 * [ ] 一体化下载音频（？）
+* [ ] 恢复因unidata_blocks更新而被移除的中文译名
 **本项目更新频率随缘。关于Unicode的版本支持，依赖于前置库的更新内容，与本项目无关。**
 
 ## 其他
